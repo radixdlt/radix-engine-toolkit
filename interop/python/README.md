@@ -25,9 +25,9 @@ def new_account(network_id: int) -> Tuple[PrivateKey, PublicKey, Address]:
     the account address associated with it
     """
     private_key_bytes: bytes = secrets.randbits(256).to_bytes(32)
-    private_key: PrivateKey = PrivateKey.new_ed25519(list(private_key_bytes))
+    private_key: PrivateKey = PrivateKey.new_ed25519(private_key_bytes)
     public_key: PublicKey = private_key.public_key()
-    account: Address = derive_virtual_account_address_from_public_key(
+    account: Address = derive_preallocated_account_address_from_public_key(
         public_key, network_id
     )
     return (private_key, public_key, account)
@@ -47,16 +47,16 @@ NETWORK_ID: int = 0x02
 (private_key2, public_key2, account2) = new_account(NETWORK_ID)
 
 print(f"Address of account 1: {account1.as_str()}")
-print(f"Address of account 1: {account2.as_str()}")
+print(f"Address of account 2: {account2.as_str()}")
 
 # Constructing a transaction that gets 10_000 XRD from the faucet and sends
 # half to account1 and half to account2
-address_book: KnownAddresses = known_addresses(NETWORK_ID)
+address_book: KnownAddresses = get_known_addresses(NETWORK_ID)
 faucet_address: Address = address_book.component_addresses.faucet
 xrd_address: Address = address_book.resource_addresses.xrd
 
-manifest: TransactionManifest = (
-    ManifestBuilder()
+manifest: TransactionManifestV1 = (
+    ManifestV1Builder()
     .faucet_lock_fee()
     .faucet_free_xrd()
     .take_from_worktop(xrd_address, Decimal("5000"), ManifestBuilderBucket("bucket1"))
@@ -65,7 +65,7 @@ manifest: TransactionManifest = (
     .account_deposit(account2, ManifestBuilderBucket("bucket2"))
     .build(NETWORK_ID)
 )
-header: TransactionHeader = TransactionHeader(
+header: TransactionHeaderV1 = TransactionHeaderV1(
     network_id=NETWORK_ID,
     # For the start and end epochs you will need to query the Gateway/Core APIs
     # for the current epoch and use it here. Or use some other epoch. What I'm
@@ -79,8 +79,8 @@ header: TransactionHeader = TransactionHeader(
     tip_percentage=0,
 )
 
-transaction: NotarizedTransaction = (
-    TransactionBuilder()
+transaction: NotarizedTransactionV1 = (
+    TransactionV1Builder()
     .header(header)
     .manifest(manifest)
     .sign_with_private_key(private_key1)
@@ -89,7 +89,7 @@ transaction: NotarizedTransaction = (
 
 # Ensure that the transaction is statically valid - if the validation fails an
 # exception will be raised.
-transaction.statically_validate(ValidationConfig.default(NETWORK_ID))
+transaction.statically_validate(NETWORK_ID)
 print(f"Transaction Hash: {transaction.intent_hash().as_str()}")
 
 # Note: at this point, we have created the created the transaction and validated
@@ -97,7 +97,7 @@ print(f"Transaction Hash: {transaction.intent_hash().as_str()}")
 # submit transactions on your behalf to the network, it's your responsibility to
 # do that. You can do that through either the gateway or core API.
 print(
-    f"Transaction Payload to submit to the network: {bytearray(transaction.compile()).hex()}"
+    f"Transaction Payload to submit to the network: {bytearray(transaction.to_payload_bytes()).hex()}"
 )
 ```
 
